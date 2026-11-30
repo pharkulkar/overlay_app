@@ -256,6 +256,21 @@ ipcMain.on('region-cancelled', () => {
 
 // ── Capture delivery (vision popup) ───────────────────────────────────────
 
+/**
+ * Show the overlay and re-assert its always-on-top level and workspace flags.
+ * hide() / showInactive() can reset the 'screen-saver' level on macOS and
+ * Windows, so we re-apply it here every time the window is re-shown.
+ */
+function showOverlay() {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+  overlayWindow.showInactive();
+  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  if (process.platform !== 'win32') {
+    overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  }
+  overlayWindow.moveTop();
+}
+
 // Route a finished capture: always to the vision send popup.
 function routeCapture(dataUrl, sourceType) {
   // [OCR-DISABLED] if (captureMode === 'vision') return deliverVisionCapture(dataUrl, sourceType);
@@ -274,8 +289,7 @@ function deliverVisionCapture(dataUrl, sourceType) {
   // raises it without stealing keyboard focus from the meeting app (the
   // editor's own focus handling takes over once the user clicks into it).
   if (overlayWindow.isMinimized()) overlayWindow.restore();
-  if (!overlayWindow.isVisible()) overlayWindow.showInactive();
-  overlayWindow.moveTop();
+  showOverlay();
   console.log(`[capture] delivering ${sourceType} (${Math.round(dataUrl.length / 1024)} KB) to the overlay`);
   sendToOverlay('vision-capture', { dataUrl, sourceType });
 }
@@ -552,7 +566,7 @@ function registerShortcuts() {
   registerHotkey(HOTKEY_TOGGLE_OVERLAY, () => {
     if (!overlayWindow) return;
     if (overlayWindow.isVisible()) overlayWindow.hide();
-    else { overlayWindow.showInactive(); overlayWindow.moveTop(); }
+    else showOverlay();
   }, 'hide/show');
 
   // [AUDIO-TAB-DISABLED] Ask-now: tell the overlay to request a suggestion over its open WebSocket.
